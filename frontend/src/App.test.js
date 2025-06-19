@@ -1,8 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+// Mock axios to prevent API calls during testing
+jest.mock('axios');
+
+test('renders air quality monitor title', () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  const titleElement = screen.getByText(/Air Quality Monitor/i);
+  expect(titleElement).toBeInTheDocument();
 });
