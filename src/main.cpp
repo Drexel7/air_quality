@@ -10,8 +10,7 @@ const char* ssid = "Robert7";
 const char* password = "123456789";
 
 // ========================== API CONFIGURATION ==========================
-const char* localApiEndpoint = "http://192.168.159.69:3000/api/sensor-data";          // Local backend
-const char* railwayApiEndpoint = "https://airquality-robert.up.railway.app/api/sensor-data";  // Railway backend
+const char* apiEndpoint = "http://192.168.159.69:3000/api/sensor-data";
 
 // ========================== DEVICE CONFIGURATION ==========================
 const char* deviceId = "field_1_debug";
@@ -33,20 +32,14 @@ unsigned long lastWiFiCheck = 0;
 int failedAttempts = 0;
 int readingCount = 0;
 
-// Stats tracking
-int localSuccessCount = 0;
-int railwaySuccessCount = 0;
-int localFailCount = 0;
-int railwayFailCount = 0;
-
 void setup() {
   Serial.begin(115200);
   delay(2000); // Longer delay for serial monitor to connect
   
   Serial.println();
-  Serial.println("========================================");
-  Serial.println("=== DUAL BACKEND AIR QUALITY SENSOR ===");
-  Serial.println("========================================");
+  Serial.println("================================");
+  Serial.println("=== DEBUG AIR QUALITY SENSOR ===");
+  Serial.println("================================");
   
   // Test DHT22 first
   Serial.println("Initializing DHT22...");
@@ -81,11 +74,9 @@ void setup() {
   Serial.println("\nConnecting to WiFi...");
   connectToWiFi();
   
-  Serial.println("\nSetup complete. Starting dual backend mode...");
+  Serial.println("\nSetup complete. Starting debug mode...");
   Serial.printf("Will send data every %d seconds\n", READING_INTERVAL / 1000);
-  Serial.printf("Local Endpoint: %s\n", localApiEndpoint);
-  Serial.printf("Railway Endpoint: %s\n", railwayApiEndpoint);
-  Serial.println("========================================");
+  Serial.printf("API Endpoint: %s\n", apiEndpoint);
 }
 
 void loop() {
@@ -141,7 +132,7 @@ void readAndSendData() {
   Serial.println();
   Serial.printf("=== READING #%d ===\n", readingCount);
   
-  // Create JSON payload
+  // Create simplified JSON
   JsonDocument doc;
   
   // Add device information
@@ -169,7 +160,6 @@ void readAndSendData() {
     Serial.printf("✅ DHT22 Success: %.1f°C (%.1f°F), %.1f%%\n", correctedTemp, correctedTempF, rawHum);
   } else {
     Serial.println("❌ DHT22 Read Error!");
-    doc["temperature_c"] = nullptr;
     doc["temperature_f"] = nullptr;
     doc["humidity"] = nullptr;
     
@@ -183,83 +173,56 @@ void readAndSendData() {
   doc["tvoc"] = 100 + (readingCount * 10); // Increasing TVOC
   doc["eco2"] = 400 + (readingCount * 5); // Increasing eCO2
   
-  // Convert to JSON string
-  String jsonString;
-  serializeJson(doc, jsonString);
-  
-  Serial.println("📤 Sending to both backends...");
-  Serial.printf("Payload: %s\n", jsonString.c_str());
-  
-  // Send to local backend
-  bool localSuccess = sendDataToBackend(localApiEndpoint, jsonString, "LOCAL");
-  
-  // Send to Railway backend
-  bool railwaySuccess = sendDataToBackend(railwayApiEndpoint, jsonString, "RAILWAY");
-  
-  // Update success/failure counters
-  if (localSuccess) localSuccessCount++; else localFailCount++;
-  if (railwaySuccess) railwaySuccessCount++; else railwayFailCount++;
-  
-  // Display results summary
-  Serial.println();
-  Serial.println("=== SEND RESULTS SUMMARY ===");
-  Serial.printf("Local:   %s (Success: %d, Fails: %d)\n", 
-                localSuccess ? "✅ SUCCESS" : "❌ FAILED", 
-                localSuccessCount, localFailCount);
-  Serial.printf("Railway: %s (Success: %d, Fails: %d)\n", 
-                railwaySuccess ? "✅ SUCCESS" : "❌ FAILED", 
-                railwaySuccessCount, railwayFailCount);
-  
-  // Calculate success rates
-  int totalLocal = localSuccessCount + localFailCount;
-  int totalRailway = railwaySuccessCount + railwayFailCount;
-  
-  if (totalLocal > 0) {
-    Serial.printf("Local Success Rate: %.1f%%\n", (float)localSuccessCount / totalLocal * 100);
-  }
-  if (totalRailway > 0) {
-    Serial.printf("Railway Success Rate: %.1f%%\n", (float)railwaySuccessCount / totalRailway * 100);
-  }
-  
-  Serial.println("============================");
-  Serial.println("--- End Reading ---");
+  Serial.println("📤 Sending to backend...");
+  sendDataToBackend(doc);
 }
 
-bool sendDataToBackend(const char* endpoint, const String& jsonData, const char* backendName) {
+void sendDataToBackend(const JsonDocument& data) {
   if (WiFi.status() != WL_CONNECTED) {
-    Serial.printf("❌ %s: No WiFi connection\n", backendName);
-    return false;
+    Serial.println("❌ No WiFi connection. Data not sent.");
+    return;
   }
   
   HTTPClient http;
-  http.begin(endpoint);
+  http.begin(apiEndpoint);
   http.addHeader("Content-Type", "application/json");
   http.setTimeout(10000); // 10 second timeout
   
-  Serial.printf("📡 %s: Sending to %s\n", backendName, endpoint);
+  String jsonString;
+  serializeJson(data, jsonString);
   
-  int httpResponseCode = http.POST(jsonData);
+  Serial.printf("Endpoint: %s\n", apiEndpoint);
+  Serial.printf("Payload: %s\n", jsonString.c_str());
+  
+  int httpResponseCode = http.POST(jsonString);
   
   if (httpResponseCode > 0) {
     String response = http.getString();
-    Serial.printf("✅ %s: HTTP %d - %s\n", backendName, httpResponseCode, response.c_str());
-    http.end();
-    return (httpResponseCode == 200 || httpResponseCode == 201);
+    Serial.printf("✅ HTTP Success: %d\n", httpResponseCode);
+    Serial.printf("Response: %s\n", response.c_str());
+    failedAttempts = 0;
   } else {
-    Serial.printf("❌ %s: HTTP Error %d", backendName, httpResponseCode);
+    failedAttempts++;
+    Serial.printf("❌ HTTP Error: %d\n", httpResponseCode);
     
     // Get more detailed error info
     if (httpResponseCode == HTTPC_ERROR_CONNECTION_REFUSED) {
-      Serial.printf(" (Connection refused - check if %s backend is running)\n", backendName);
+      Serial.println("   Connection refused - check if backend is running");
     } else if (httpResponseCode == HTTPC_ERROR_CONNECTION_LOST) {
-      Serial.printf(" (Connection lost - network issue)\n");
+      Serial.println("   Connection lost - network issue");
     } else if (httpResponseCode == HTTPC_ERROR_NO_HTTP_SERVER) {
-      Serial.printf(" (No HTTP server - check endpoint URL)\n");
-    } else {
-      Serial.printf(" (%s)\n", http.errorToString(httpResponseCode).c_str());
+      Serial.println("   No HTTP server - check IP address");
     }
     
-    http.end();
-    return false;
+    Serial.printf("Failed attempts: %d/10\n", failedAttempts);
+    
+    if (failedAttempts > 10) {
+      Serial.println("Too many failures. Restarting in 5 seconds...");
+      delay(5000);
+      ESP.restart();
+    }
   }
+  
+  http.end();
+  Serial.println("--- End Reading ---");
 }
