@@ -1,77 +1,139 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import React, { useState, useEffect, useCallback } from 'react';
+import './App.css';
+import './Login.css';
 
-const API_BASE_URL = 'http://localhost:3000';
 
-function App() {
+import { AuthProvider, useAuth, AuthGuard } from './auth/useAuth';
+import LoginForm from './componente/LoginForm';
+
+import { API_BASE_URL, safeNumber } from './utils/functions';
+
+import OverviewTab from './componente/tabs/OverviewTab';
+import EnvironmentalTab from './componente/tabs/EnvironmentalTab';
+import ENS160Tab from './componente/tabs/ENS160Tab';
+import PM25Tab from './componente/tabs/PM25Tab';
+import GPSTab from './componente/tabs/GPSTab';
+import AlertsTab from './componente/tabs/AlertsTab';
+import DevicesTab from './componente/tabs/DevicesTab';
+
+console.log('API Base URL:', API_BASE_URL);
+
+
+function AppContent() {
+  const { user, logout, authenticatedFetch, isAuthenticated } = useAuth();
+  
+ 
   const [sensorData, setSensorData] = useState([]);
   const [devices, setDevices] = useState([]);
+  const [pm25Data, setPm25Data] = useState([]);
+  const [alerts, setAlerts] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const fetchData = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      
-      console.log('Fetching data from:', `${API_BASE_URL}/api/latest`);
-      
-      const dataResponse = await axios.get(`${API_BASE_URL}/api/latest`);
-      console.log('Data response:', dataResponse.data);
-      
-      const devicesResponse = await axios.get(`${API_BASE_URL}/api/devices`);
-      console.log('Devices response:', devicesResponse.data);
-      
-      setSensorData(dataResponse.data.data || []);
-      setDevices(devicesResponse.data.devices || []);
-      
-      setIsConnected(true);
-      setLastUpdate(new Date());
-    } catch (error) {
-      console.error('Error fetching data:', error);
-      setError(error.message);
-      setIsConnected(false);
-    } finally {
-      setIsLoading(false);
+
+const fetchData = useCallback(async () => {
+  if (!isAuthenticated) return;
+
+  try {
+    setIsLoading(true);
+    setError(null);
+    
+    console.log('Fetching authenticated data from:', `${API_BASE_URL}/api/latest`);
+    
+    const [dataResponse, devicesResponse, pm25Response, alertsResponse] = await Promise.all([
+      authenticatedFetch(`${API_BASE_URL}/api/latest`),
+      authenticatedFetch(`${API_BASE_URL}/api/devices`),
+      authenticatedFetch(`${API_BASE_URL}/api/pm25?hours=24`),
+      authenticatedFetch(`${API_BASE_URL}/api/alerts?resolved=false`)
+    ]);
+    
+    const data = await dataResponse.json();
+    const devicesData = await devicesResponse.json();
+    const pm25DataResult = await pm25Response.json();
+    const alertsData = await alertsResponse.json();
+    
+    setSensorData(data.data || []);
+    setDevices(devicesData.devices || []);
+    setPm25Data(pm25DataResult.pm25_data || []);
+    setAlerts(alertsData.alerts || []);
+    
+    setIsConnected(true);
+    setLastUpdate(new Date());
+  } catch (error) {
+    console.error('Error fetching data:', error);
+    setError(error.message);
+    setIsConnected(false);
+    
+
+    if (error.message.includes('Session expired')) {
+      return; 
+    }
+  } finally {
+    setIsLoading(false);
+  }
+}, [isAuthenticated, authenticatedFetch]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchData();
+      const interval = setInterval(fetchData, 30000);
+      return () => clearInterval(interval);
+    }
+  }, [isAuthenticated, fetchData]);
+
+
+  const toggleSidebar = () => {
+    setSidebarOpen(!sidebarOpen);
+    
+    if (!sidebarOpen) {
+      document.body.classList.add('menu-open');
+    } else {
+      document.body.classList.remove('menu-open');
     }
   };
 
-  useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Safe data extraction with fallbacks
-  const latestReading = sensorData[0] || {};
-  console.log('Latest reading:', latestReading);
-
-  // Safe value extraction - handle both strings and numbers
-  const safeNumber = (value) => {
-    if (value === null || value === undefined) return null;
-    const num = typeof value === 'string' ? parseFloat(value) : value;
-    return isNaN(num) ? null : num;
+  const closeSidebar = () => {
+    setSidebarOpen(false);
+    document.body.classList.remove('menu-open');
   };
 
-  const tempC = safeNumber(latestReading.temperature_c);
-  const tempF = safeNumber(latestReading.temperature_f);
-  const humidity = safeNumber(latestReading.humidity);
-  const aqi = safeNumber(latestReading.aqi);
-  const tvoc = safeNumber(latestReading.tvoc);
-  const eco2 = safeNumber(latestReading.eco2);
+  useEffect(() => {
+    const handleEscapeKey = (event) => {
+      if (event.key === 'Escape' && sidebarOpen) {
+        closeSidebar();
+      }
+    };
 
-  const safeTemp = tempC !== null ? tempC.toFixed(1) : '--';
-  const safeTempF = tempF !== null ? tempF.toFixed(1) : '--';
-  const safeHumidity = humidity !== null ? humidity.toFixed(0) : '--';
-  const safeAqi = aqi !== null ? aqi : '--';
-  const safeTvoc = tvoc !== null ? tvoc : '--';
-  const safeEco2 = eco2 !== null ? eco2 : '--';
+    if (sidebarOpen) {
+      document.addEventListener('keydown', handleEscapeKey);
+    }
 
-  // Safe chart data preparation
-  const chartData = sensorData.slice().reverse().map((reading) => {
+    return () => {
+      document.removeEventListener('keydown', handleEscapeKey);
+    };
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    return () => {
+      document.body.classList.remove('menu-open');
+    };
+  }, []);
+
+  const handleLogout = async () => {
+    if (window.confirm('Ești sigur că vrei să te deconectezi?')) {
+      await logout();
+    }
+  };
+
+
+  const latestReading = sensorData[0] || {};
+
+//ultimele 20 de date
+  const chartData = sensorData.slice(-20).reverse().map((reading) => {
     const timestamp = reading.server_timestamp ? new Date(reading.server_timestamp) : new Date();
     return {
       time: timestamp.toLocaleTimeString(),
@@ -80,325 +142,219 @@ function App() {
       aqi: safeNumber(reading.aqi) || 0,
       tvoc: safeNumber(reading.tvoc) || 0,
       eco2: safeNumber(reading.eco2) || 0,
+      pm25: safeNumber(reading.pm2_5_std) || 0,
+      pm10: safeNumber(reading.pm10_std) || 0,
     };
   });
 
-  const getAQILevel = (aqi) => {
-    const numAqi = safeNumber(aqi) || 0;
-    if (numAqi <= 1) return { level: 'Good', color: '#10B981' };
-    if (numAqi <= 2) return { level: 'Moderate', color: '#F59E0B' };
-    if (numAqi <= 3) return { level: 'Unhealthy for Sensitive', color: '#F97316' };
-    if (numAqi <= 4) return { level: 'Unhealthy', color: '#EF4444' };
-    return { level: 'Very Unhealthy', color: '#8B5CF6' };
-  };
 
-  const aqiInfo = getAQILevel(latestReading.aqi);
+  const pm25ChartData = (sensorData.length > 0 ? sensorData : pm25Data).slice(-20).reverse().map((reading) => {
+    const timestamp = reading.server_timestamp ? new Date(reading.server_timestamp) : new Date();
+    return {
+      time: timestamp.toLocaleTimeString(),
+      pm1: safeNumber(reading.pm1_0_std) || 0,
+      pm25: safeNumber(reading.pm2_5_std) || 0,
+      pm10: safeNumber(reading.pm10_std) || 0,
+      particles_0_3um: safeNumber(reading.particles_0_3um) || 0,
+      particles_2_5um: safeNumber(reading.particles_2_5um) || 0,
+      particles_10um: safeNumber(reading.particles_10um) || 0,
+    };
+  });
 
-  // Show error state
-  if (error && !isConnected) {
+  // ========================== NAVIGATION ITEMS ========================== 
+const navItems = [
+  { id: 'overview', label: 'Tablou de bord', icon: '📊' },
+  { id: 'environmental', label: 'Mediu ambiant', icon: '🌡️' },
+  { id: 'ens160', label: 'Calitate aer ENS160', icon: '🌬️' },
+  { id: 'pm25', label: 'Analiză PM2.5', icon: '🌫️' },
+  { id: 'gps', label: 'Urmărire GPS', icon: '📍' },
+  // arata alerte si devices doar pt admin
+  ...(user?.role === 'admin' ? [
+    { id: 'alerts', label: 'Alerte', icon: '🚨', badge: alerts.length },
+    { id: 'devices', label: 'Dispozitive', icon: '📱' },
+  ] : []),
+];
+
+  if (error && !isConnected && isAuthenticated) {
     return (
-      <div style={{ minHeight: '100vh', backgroundColor: '#1a1a1a', color: 'white', padding: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ textAlign: 'center', backgroundColor: '#2a2a2a', padding: '40px', borderRadius: '12px', border: '1px solid #444' }}>
-          <h2 style={{ color: '#EF4444', marginBottom: '20px' }}>🔴 Connection Error</h2>
-          <p style={{ color: '#9CA3AF', marginBottom: '20px' }}>
-            Cannot connect to the backend server.<br/>
-            Make sure your backend is running on port 3000.
+      <div className="error-container">
+        <div className="error-content">
+          <h2 className="error-title">🔴 Eroare de conexiune</h2>
+          <p className="error-message">
+            Nu se poate conecta la serverul backend.<br/>
+            Asigură-te că backend-ul rulează pe portul 3000.
           </p>
-          <p style={{ color: '#6B7280', fontSize: '14px', marginBottom: '20px' }}>
-            Error: {error}
+          <p className="error-details">
+            Eroare: {error}
           </p>
-          <button
-            onClick={fetchData}
-            style={{
-              padding: '10px 20px',
-              backgroundColor: '#2563EB',
-              color: 'white',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: 'pointer'
-            }}
-          >
-            🔄 Retry Connection
-          </button>
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+            <button onClick={fetchData} className="error-button">
+              🔄 Reîncearcă conexiunea
+            </button>
+            <button onClick={handleLogout} className="logout-button">
+              🚪 Logout
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
+  const renderTabContent = () => {
+    const tabProps = {
+      sensorData,
+      chartData,
+      pm25ChartData,
+      latestReading,
+      alerts,
+      devices
+    };
+
+    switch (activeTab) {
+      case 'overview':
+        return <OverviewTab {...tabProps} />;
+      case 'environmental':
+        return <EnvironmentalTab chartData={chartData} latestReading={latestReading} />;
+      case 'ens160':
+        return <ENS160Tab chartData={chartData} latestReading={latestReading} />;
+      case 'pm25':
+        return <PM25Tab pm25ChartData={pm25ChartData} latestReading={latestReading} />;
+      case 'gps':
+        return <GPSTab latestReading={latestReading} sensorData={sensorData} />;
+      case 'alerts':
+        return <AlertsTab alerts={alerts} />;
+      case 'devices':
+        return <DevicesTab devices={devices} />;
+      default:
+        return (
+          <div>
+            <h2 className="page-title">Pagina nu a fost găsită</h2>
+            <p>Pagina solicitată nu a putut fi găsită.</p>
+          </div>
+        );
+    }
+  };
+
+
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#1a1a1a', color: 'white', padding: '20px', fontFamily: 'Arial, sans-serif' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
-        <div>
-          <h1 style={{ fontSize: '36px', fontWeight: 'bold', color: '#60A5FA', margin: 0 }}>
-            🌫️ Air Quality Monitor
+    <div className="app-container">
+      <button 
+        className="mobile-menu-button"
+        onClick={toggleSidebar}
+        aria-label="Comută meniul de navigare"
+        aria-expanded={sidebarOpen}
+      >
+        <span className="hamburger-icon">
+          {sidebarOpen ? '✕' : '☰'}
+        </span>
+      </button>
+
+      <div 
+        className={`mobile-overlay ${sidebarOpen ? 'show' : ''}`} 
+        onClick={closeSidebar}
+        aria-hidden="true"
+      />
+
+      <div className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <div className="sidebar-header">
+          <h1 className="sidebar-title">
+             IoT Air Quality - Licenta 
           </h1>
-          <p style={{ color: '#9CA3AF', marginTop: '10px' }}>Real-time environmental monitoring dashboard</p>
-        </div>
-        
-        <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-          <div style={{ 
-            padding: '10px 15px', 
-            borderRadius: '8px', 
-            backgroundColor: isConnected ? '#065F46' : '#7F1D1D',
-            color: isConnected ? '#10B981' : '#EF4444'
-          }}>
-            {isConnected ? '🟢 Connected' : '🔴 Disconnected'}
-          </div>
-          
-          <button
-            onClick={fetchData}
-            disabled={isLoading}
-            style={{
-              padding: '10px 20px',
-              backgroundColor: '#2563EB',
-              color: 'white',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: isLoading ? 'not-allowed' : 'pointer',
-              opacity: isLoading ? 0.5 : 1
-            }}
-          >
-            {isLoading ? '⟳ Loading...' : '↻ Refresh'}
-          </button>
-        </div>
-      </div>
-
-      {/* Status Info */}
-      {lastUpdate && (
-        <div style={{ marginBottom: '30px', color: '#9CA3AF', fontSize: '14px' }}>
-          Last updated: {lastUpdate.toLocaleString()} | Active devices: {devices.length} | Records: {sensorData.length}
-        </div>
-      )}
-
-      {/* Debug Info */}
-      {process.env.NODE_ENV === 'development' && (
-        <div style={{ marginBottom: '20px', padding: '10px', backgroundColor: '#2a2a2a', borderRadius: '8px', fontSize: '12px', color: '#9CA3AF' }}>
-          Debug: temp_c={tempC}, temp_f={tempF}, humidity={humidity}, aqi={aqi} | Raw: {JSON.stringify(latestReading).substring(0, 200)}...
-        </div>
-      )}
-
-      {/* Dashboard Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '20px', marginBottom: '30px' }}>
-        {/* Temperature Card */}
-        <div style={{ backgroundColor: '#2a2a2a', borderRadius: '12px', padding: '24px', border: '1px solid #444' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <div style={{ fontSize: '32px' }}>🌡️</div>
-            <span style={{ fontSize: '28px', fontWeight: 'bold', color: '#EF4444' }}>
-              {safeTemp}°C
-            </span>
-          </div>
-          <h3 style={{ color: '#D1D5DB', fontWeight: '500', margin: 0 }}>Temperature</h3>
-          <p style={{ color: '#6B7280', fontSize: '14px', marginTop: '4px' }}>
-            {safeTempF !== '--' ? `${safeTempF}°F` : 'Current ambient temperature'}
+          <p className="sidebar-subtitle">
+            Monitorizare mediu în timp real
           </p>
         </div>
 
-        {/* Humidity Card */}
-        <div style={{ backgroundColor: '#2a2a2a', borderRadius: '12px', padding: '24px', border: '1px solid #444' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <div style={{ fontSize: '32px' }}>💧</div>
-            <span style={{ fontSize: '28px', fontWeight: 'bold', color: '#3B82F6' }}>
-              {safeHumidity}%
-            </span>
+        <div className="sidebar-status">
+          <div className="user-info">
+            <span className="user-info-icon">👤</span>
+            <span>Conectat ca: <strong>{user?.username}</strong></span>
           </div>
-          <h3 style={{ color: '#D1D5DB', fontWeight: '500', margin: 0 }}>Humidity</h3>
-          <p style={{ color: '#6B7280', fontSize: '14px', marginTop: '4px' }}>Relative humidity level</p>
+          
+          <div className={`status-indicator ${isConnected ? 'status-connected' : 'status-disconnected'}`}>
+            {isConnected ? '🟢 Conectat' : '🔴 Deconectat'}
+          </div>
+          
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              onClick={fetchData}
+              disabled={isLoading}
+              className="refresh-button"
+              style={{ flex: 1 }}
+            >
+              {isLoading ? '⟳ Se încarcă...' : '↻ Refresh'}
+            </button>
+            
+            <button
+              onClick={handleLogout}
+              className="logout-button"
+              title="Logout"
+            >
+              🚪
+            </button>
+          </div>
         </div>
 
-        {/* AQI Card */}
-        <div style={{ backgroundColor: '#2a2a2a', borderRadius: '12px', padding: '24px', border: '1px solid #444' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <div style={{ fontSize: '32px' }}>🌬️</div>
-            <span style={{ fontSize: '28px', fontWeight: 'bold', color: aqiInfo.color }}>
-              {safeAqi}
-            </span>
+        <nav>
+          <div className="nav-section">
+            Navigare
           </div>
-          <h3 style={{ color: '#D1D5DB', fontWeight: '500', margin: 0 }}>Air Quality Index</h3>
-          <p style={{ fontSize: '14px', marginTop: '4px', color: aqiInfo.color }}>{aqiInfo.level}</p>
-        </div>
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                setActiveTab(item.id);
+                closeSidebar(); 
+              }}
+              className={`nav-button ${activeTab === item.id ? 'active' : ''}`}
+              aria-current={activeTab === item.id ? 'page' : undefined}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              {item.label}
+              {item.badge && item.badge > 0 && (
+                <span className="nav-badge" aria-label={`${item.badge} alerte`}>
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
 
-        {/* TVOC Card */}
-        <div style={{ backgroundColor: '#2a2a2a', borderRadius: '12px', padding: '24px', border: '1px solid #444' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <div style={{ fontSize: '32px' }}>⚡</div>
-            <span style={{ fontSize: '28px', fontWeight: 'bold', color: '#8B5CF6' }}>
-              {safeTvoc}
-            </span>
+        <div className="system-status">
+          <div className="system-status-title">Starea sistemului</div>
+          <div className="system-status-content">
+            <div>Ultima actualizare: {lastUpdate ? lastUpdate.toLocaleTimeString() : 'Niciodată'}</div>
+            <div>Puncte de date: {sensorData.length}</div>
+            <div>Dispozitive active: {devices.length}</div>
+            <div>Alerte active: {alerts.length}</div>
           </div>
-          <h3 style={{ color: '#D1D5DB', fontWeight: '500', margin: 0 }}>TVOC</h3>
-          <p style={{ color: '#6B7280', fontSize: '14px', marginTop: '4px' }}>Total Volatile Organic Compounds (ppb)</p>
-        </div>
-
-        {/* eCO2 Card */}
-        <div style={{ backgroundColor: '#2a2a2a', borderRadius: '12px', padding: '24px', border: '1px solid #444' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <div style={{ fontSize: '32px' }}>🌱</div>
-            <span style={{ fontSize: '28px', fontWeight: 'bold', color: '#10B981' }}>
-              {safeEco2}
-            </span>
-          </div>
-          <h3 style={{ color: '#D1D5DB', fontWeight: '500', margin: 0 }}>eCO2</h3>
-          <p style={{ color: '#6B7280', fontSize: '14px', marginTop: '4px' }}>Equivalent CO2 (ppm)</p>
         </div>
       </div>
 
-      {/* Charts Section - Only show if we have data */}
-      {chartData.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(500px, 1fr))', gap: '24px', marginBottom: '30px' }}>
-          {/* Temperature & Humidity Chart */}
-          <div style={{ backgroundColor: '#2a2a2a', borderRadius: '12px', padding: '24px', border: '1px solid #444' }}>
-            <h3 style={{ fontSize: '20px', fontWeight: '600', color: '#E5E7EB', marginBottom: '16px' }}>
-              Temperature & Humidity
-            </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-                <XAxis dataKey="time" stroke="#9CA3AF" fontSize={12} />
-                <YAxis stroke="#9CA3AF" fontSize={12} />
-                <Tooltip 
-                  contentStyle={{ 
-                    backgroundColor: '#1F2937', 
-                    border: '1px solid #374151',
-                    borderRadius: '8px'
-                  }}
-                />
-                <Legend />
-                <Line 
-                  type="monotone" 
-                  dataKey="temperature" 
-                  stroke="#EF4444" 
-                  strokeWidth={2}
-                  name="Temperature (°C)"
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="humidity" 
-                  stroke="#3B82F6" 
-                  strokeWidth={2}
-                  name="Humidity (%)"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Air Quality Chart */}
-          <div style={{ backgroundColor: '#2a2a2a', borderRadius: '12px', padding: '24px', border: '1px solid #444' }}>
-            <h3 style={{ fontSize: '20px', fontWeight: '600', color: '#E5E7EB', marginBottom: '16px' }}>
-              Air Quality Metrics
-            </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-                <XAxis dataKey="time" stroke="#9CA3AF" fontSize={12} />
-                <YAxis stroke="#9CA3AF" fontSize={12} />
-                <Tooltip 
-                  contentStyle={{ 
-                    backgroundColor: '#1F2937', 
-                    border: '1px solid #374151',
-                    borderRadius: '8px'
-                  }}
-                />
-                <Legend />
-                <Line 
-                  type="monotone" 
-                  dataKey="aqi" 
-                  stroke="#10B981" 
-                  strokeWidth={2}
-                  name="AQI"
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="tvoc" 
-                  stroke="#8B5CF6" 
-                  strokeWidth={2}
-                  name="TVOC"
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="eco2" 
-                  stroke="#F59E0B" 
-                  strokeWidth={2}
-                  name="eCO2"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      )}
-
-      {/* Devices Table */}
-      <div style={{ backgroundColor: '#2a2a2a', borderRadius: '12px', padding: '24px', border: '1px solid #444' }}>
-        <h3 style={{ fontSize: '20px', fontWeight: '600', color: '#E5E7EB', marginBottom: '16px' }}>
-          Connected Devices
-        </h3>
-        {devices.length === 0 ? (
-          <p style={{ color: '#9CA3AF' }}>No devices connected yet. Send some test data!</p>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', textAlign: 'left' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid #374151' }}>
-                  <th style={{ paddingBottom: '12px', color: '#D1D5DB' }}>Device ID</th>
-                  <th style={{ paddingBottom: '12px', color: '#D1D5DB' }}>Location</th>
-                  <th style={{ paddingBottom: '12px', color: '#D1D5DB' }}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {devices.map((device, index) => (
-                  <tr key={index} style={{ borderBottom: '1px solid #374151' }}>
-                    <td style={{ paddingTop: '12px', paddingBottom: '12px', color: '#E5E7EB' }}>
-                      {device.device_id}
-                    </td>
-                    <td style={{ paddingTop: '12px', paddingBottom: '12px', color: '#9CA3AF' }}>
-                      {device.location || 'Unknown'}
-                    </td>
-                    <td style={{ paddingTop: '12px', paddingBottom: '12px' }}>
-                      <span style={{
-                        padding: '4px 8px',
-                        backgroundColor: '#065F46',
-                        color: '#10B981',
-                        borderRadius: '4px',
-                        fontSize: '12px'
-                      }}>
-                        🟢 Active
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <div className="main-content">
+        {renderTabContent()}
       </div>
 
-      {/* Loading State */}
-      {isLoading && sensorData.length === 0 && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}>
-          <div style={{
-            backgroundColor: '#2a2a2a',
-            padding: '24px',
-            borderRadius: '12px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px'
-          }}>
-            <div style={{ fontSize: '24px', animation: 'spin 1s linear infinite' }}>⟳</div>
-            <span style={{ color: '#E5E7EB' }}>Loading data...</span>
+      {isLoading && (
+        <div className="loading-overlay">
+          <div className="loading-content">
+            <div className="loading-spinner">⟳</div>
+            <div className="loading-text">Se încarcă datele...</div>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+
+function App() {
+  return (
+    <AuthProvider>
+      <AuthGuard fallback={<LoginForm />}>
+        <AppContent />
+      </AuthGuard>
+    </AuthProvider>
   );
 }
 
