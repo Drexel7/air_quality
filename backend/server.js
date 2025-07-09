@@ -46,8 +46,6 @@ const users = [
   }
 ];
 
-
-// ========================== MIDDLEWARE SETUP ==========================
 app.use(cors({
   origin: [
     'http://localhost:3001',
@@ -94,19 +92,9 @@ app.use(express.json({
 
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Debug middleware
-app.use((req, res, next) => {
-  if (req.path.includes('/auth/')) {
-    console.log(`📡 ${req.method} ${req.path}`);
-    console.log('📋 Body:', req.body);
-    console.log('📄 Headers:', req.headers);
-  }
-  next();
-});
 
-app.options('*', cors()); // Enable preflight pentru toate rutele
+app.options('*', cors()); 
 
-// Rate limiting pentru login
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 5, // Maximum 5 login attempts per IP per window
@@ -197,7 +185,7 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
 
     // Find user
     const user = users.find(u => u.username === username);
-    console.log('👤 User found:', !!user);
+    console.log('User found:', !!user);
     
     if (!user) {
       console.log('❌ User not found');
@@ -208,7 +196,7 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
     }
 
     // Verify password with bcrypt
-    console.log(' Verifying password with bcrypt...');
+    console.log('Verifying password with bcrypt...');
     console.log('Stored hash:', user.password);
     
     const isValidPassword = await bcrypt.compare(password, user.password);
@@ -225,7 +213,7 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
     const token = generateToken(user.id, user.username, user.role);
     console.log(' Token generated successfully');
 
-    console.log(`✅ User ${username} logged in successfully at ${new Date().toISOString()}`);
+    console.log(`User ${username} logged in successfully at ${new Date().toISOString()}`);
 
     res.json({
       success: true,

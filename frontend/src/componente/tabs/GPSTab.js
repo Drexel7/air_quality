@@ -10,22 +10,6 @@ const GPSTab = ({ latestReading, sensorData }) => {
   const [isMapLoading, setIsMapLoading] = useState(false);
   const [lastValidGPS, setLastValidGPS] = useState(null);
 
-  // functie pentru convertirea coordonatelor din decimal in DMS (Degrees Minutes Seconds)
-  const convertToDMS = (decimal, isLatitude) => {
-    const degrees = Math.floor(Math.abs(decimal));
-    const minutes = Math.floor((Math.abs(decimal) - degrees) * 60);
-    const seconds = ((Math.abs(decimal) - degrees) * 60 - minutes) * 60;
-    
-    let direction;
-    if (isLatitude) {
-      direction = decimal >= 0 ? 'N' : 'S';
-    } else {
-      direction = decimal >= 0 ? 'E' : 'W';
-    }
-    
-    return `${degrees}°${minutes.toString().padStart(2, '0')}'${seconds.toFixed(1).padStart(4, '0')}"${direction}`;
-  };
-
   // functie pentru obtinerea ultimei pozitii GPS valide din baza de date
   const fetchLastValidGPS = async () => {
     try {
@@ -260,7 +244,6 @@ const GPSTab = ({ latestReading, sensorData }) => {
           <div className="card-header">
             <div>
               <h3 className="card-title">Locația dispozitivului</h3>
-              <p className="card-description">Situl de monitorizare curent</p>
             </div>
             <span className="card-icon">📍</span>
           </div>
