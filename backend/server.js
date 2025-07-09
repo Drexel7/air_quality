@@ -104,10 +104,6 @@ app.use((req, res, next) => {
   next();
 });
 
-
-app.options('*', cors());
-
-
 app.options('*', cors()); // Enable preflight pentru toate rutele
 
 // Rate limiting pentru login
@@ -181,7 +177,7 @@ const requireAdmin = (req, res, next) => {
 
 // POST /api/auth/login
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginLimiter, async (req, res) => {
   try {
     console.log('🔍 LOGIN REQUEST:');
     console.log('Body:', req.body);

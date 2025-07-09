@@ -29,7 +29,7 @@ const GPSTab = ({ latestReading, sensorData }) => {
   // functie pentru obtinerea ultimei pozitii GPS valide din baza de date
   const fetchLastValidGPS = async () => {
     try {
-      const response = await fetch('http://192.168.60.69:3000/api/test-gps');
+      const response = await fetch('http://localhost:3000/api/test-gps');
       const result = await response.json();
       
       if (result.success && result.gps_valid_found && result.gps_valid_data) {
@@ -173,14 +173,6 @@ const GPSTab = ({ latestReading, sensorData }) => {
         <div className="location-info">
           <h3>Urmărirea locației</h3>
           <p>Funcționalitatea GPS integrată prin NEO8M, urmărește locația dispozitivului și afișează datele colectate de la senzori, in mapa interactiva, obtinuta prin API Google Maps.</p>
-          {showingLastValid && (
-            <div className="gps-notice">
-              <span className="notice-icon">ℹ️</span>
-              <span>
-                Se afișează ultima poziție GPS validă din {new Date(lastValidGPS.timestamp).toLocaleString('ro-RO')}
-              </span>
-            </div>
-          )}
         </div>
       </div>
 
@@ -197,11 +189,6 @@ const GPSTab = ({ latestReading, sensorData }) => {
             <span className={`card-value ${gpsStatus === 'Activ' ? 'text-good' : 'text-error'}`}>
               {gpsStatus}
             </span>
-            {showingLastValid && (
-              <span className="card-subtitle">
-                Status curent - Ultima poziție validă: {new Date(lastValidGPS.timestamp).toLocaleDateString('ro-RO')}
-              </span>
-            )}
           </div>
         </div>
 
