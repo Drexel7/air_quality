@@ -263,7 +263,7 @@ const ENS160Tab = ({ chartData, latestReading }) => {
           
 
       <div className="alerts-container" style={{ marginBottom: '30px' }}>
-        <h3 className="chart-title">Recomandări inteligente</h3>
+        <h3 className="chart-title">Recomandări</h3>
         <div className="alerts-list">
           {recommendations.map((rec, index) => (
             <div key={index} className={`alert-item severity-${rec.type === 'urgent' ? 'high' : rec.type === 'warning' ? 'medium' : 'low'}`}>
