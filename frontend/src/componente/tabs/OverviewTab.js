@@ -34,7 +34,7 @@ const OverviewTab = ({
               <h3 className="overview-card-title">Stare generală</h3>
               <p className="overview-card-subtitle">Status sistem complet</p>
             </div>
-            <div className="overview-card-icon">🎯</div>
+            <div className="overview-card-icon"></div>
           </div>
           <div className="overview-card-value-section">
             <div className="overview-main-value overview-optimal">Optimal</div>

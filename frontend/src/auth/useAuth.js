@@ -75,7 +75,6 @@ export const AuthProvider = ({ children }) => {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-          //'Cache-Control': 'no-cache',
         },
         body: JSON.stringify(requestBody),
         mode: 'cors',
