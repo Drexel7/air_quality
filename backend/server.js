@@ -167,7 +167,7 @@ const requireAdmin = (req, res, next) => {
 
 app.post('/api/auth/login', loginLimiter, async (req, res) => {
   try {
-    console.log('🔍 LOGIN REQUEST:');
+    console.log(' LOGIN REQUEST:');
     console.log('Body:', req.body);
 
     const { username, password } = req.body;
@@ -188,7 +188,7 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
     console.log('User found:', !!user);
     
     if (!user) {
-      console.log('❌ User not found');
+      console.log(' User not found');
       return res.status(401).json({
         error: 'Invalid credentials',
         message: 'Username sau parolă incorectă.'
@@ -618,7 +618,6 @@ app.get('/api/alerts', authenticateToken, async (req, res) => {
   }
 });
 
-
 app.get('/api/last-gps', authenticateToken, async (req, res) => {
   try {
     const query = `
@@ -706,8 +705,8 @@ const hashPassword = async (plainPassword) => {
 
 // ========================== SERVER START ==========================
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Server functioneaza cu autentificare JWT pe toate interfetele:${PORT}`);
-  console.log(`📍 Local: http://localhost:${PORT}`);
+  console.log(` Server functioneaza cu autentificare JWT pe toate interfetele:${PORT}`);
+  console.log(` Local: http://localhost:${PORT}`);
   console.log('\n Endpoint-uri de autentificare:');
   console.log('  - POST /api/auth/login - Autentificare utilizator');
   console.log('  - POST /api/auth/verify - Verificare token');
